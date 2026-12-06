@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.14.4
+
+- Payment: refuse redirect start with an amount from the request (#59)
+
+To migrate:
+
+- `/api/payment/redirect/…` answers 404 by default. A project using it overrides
+  `getAmountForRedirect()` in its `Controller\Payment` and returns the target's price
+  computed on the server, or, for now, sets `const REDIRECT_AMOUNT_FROM_REQUEST = true;`
+  there (the old behaviour, hole included);
+- an override of `getAmountForRedirect()` that reads `?amount=` is still vulnerable –
+  rewrite it to the target's price.
+
 ## 0.14.3
 
 - Refuse CLI actions reached over HTTP (#53)
