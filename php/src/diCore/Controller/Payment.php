@@ -33,6 +33,10 @@ class Payment extends \diBaseController
     const STATUS_SUCCESS = 1;
     const STATUS_FAIL = 2;
 
+    // The old `redirect` start: the amount comes from `?amount=`, unchecked
+    // against the target's price, so the payer picks what to pay. Off by default.
+    const REDIRECT_AMOUNT_FROM_REQUEST = false;
+
     /** @var  integer */
     protected $system;
 
@@ -125,13 +129,25 @@ class Payment extends \diBaseController
         return $this->param(3, 0);
     }
 
+    /**
+     * The target's price, computed on the server; null refuses the start. Untyped
+     * so that an existing untyped override stays a compatible declaration.
+     */
     protected function getAmountForRedirect()
     {
-        return \diRequest::get('amount', 0.0);
+        return static::REDIRECT_AMOUNT_FROM_REQUEST
+            ? \diRequest::get('amount', 0.0)
+            : null;
     }
 
     public function redirectAction()
     {
+        $amount = $this->getAmountForRedirect();
+
+        if ($amount === null) {
+            throw HttpException::notFound();
+        }
+
         $paymentSystemName = $this->param(0);
         $paymentVendorName = $this->param(1);
         $targetType = $this->getTargetTypeForRedirect();
@@ -144,7 +160,7 @@ class Payment extends \diBaseController
         );
 
         return $Payment->initiateProcess(
-            $this->getAmountForRedirect(),
+            $amount,
             $paymentSystemName,
             $paymentVendorName
         );
