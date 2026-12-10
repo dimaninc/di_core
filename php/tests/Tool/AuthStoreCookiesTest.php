@@ -15,6 +15,34 @@ class AuthStoreCookiesTest extends TestCase
     protected function setUp(): void
     {
         RecordingCookie::$set = [];
+        RecordingCookie::$options = [];
+    }
+
+    /** The secret with the user id signs in for weeks: one XSS must not read it. */
+    public function testOnlyTheSecretIsHttpOnly(): void
+    {
+        $user = new CookieMd5User(['id' => 5, 'active' => 1, 'password' => md5('secret')]);
+        RecordingAuth::create(false)->forceAuthorize($user, true);
+
+        $this->assertTrue(RecordingCookie::$options[Auth::COOKIE_SECRET]['httpOnly'] ?? null);
+
+        // JS reads the remember flag as «signed in», so it is issued with the secret
+        foreach ([Auth::COOKIE_USER_ID, Auth::COOKIE_REMEMBER] as $name) {
+            $this->assertArrayHasKey($name, RecordingCookie::$options);
+            $this->assertArrayNotHasKey('httpOnly', RecordingCookie::$options[$name]);
+        }
+    }
+
+    /** diAdminUser renames the secret (auth_admin_secret): the flag follows static. */
+    public function testRenamedSecretIsHttpOnly(): void
+    {
+        $user = new CookieMd5User(['id' => 5, 'active' => 1, 'password' => md5('secret')]);
+        RecordingAdminAuth::create(false)->forceAuthorize($user, true);
+
+        $this->assertTrue(
+            RecordingCookie::$options[RecordingAdminAuth::COOKIE_SECRET]['httpOnly'] ?? null
+        );
+        $this->assertArrayNotHasKey(Auth::COOKIE_SECRET, RecordingCookie::$options);
     }
 
     public function testBcryptSecretIsTheModelsHmacAndIsAccepted(): void
@@ -58,9 +86,13 @@ class RecordingCookie extends \diCookie
     /** @var array name => value of every set() */
     public static $set = [];
 
+    /** @var array name => options of every set() */
+    public static $options = [];
+
     public static function set($name, $value = null, $optionsOrDate = null, $path = null, $domain = null)
     {
         static::$set[$name] = $value;
+        static::$options[$name] = $optionsOrDate;
     }
 
     public static function getDomainForAll()
@@ -81,6 +113,13 @@ class RecordingAuth extends Auth
     {
         return new static($redirectAllowed);
     }
+}
+
+class RecordingAdminAuth extends RecordingAuth
+{
+    const COOKIE_USER_ID = 'auth_admin_id';
+    const COOKIE_SECRET = 'auth_admin_secret';
+    const COOKIE_REMEMBER = 'auth_admin_remember';
 }
 
 class CookieMd5User extends \diBaseUserModel

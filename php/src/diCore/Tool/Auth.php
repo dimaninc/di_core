@@ -322,15 +322,22 @@ class Auth
         $path = null,
         $domain = null
     ) {
+        $options = [
+            'expire' => $date,
+            'path' => $path ?: static::COOKIE_PATH,
+            'domain' => $domain ?: $this->getDomainForCookie(),
+        ];
+
+        // with the user id it signs in for weeks without a session, so script must
+        // not read it: one XSS would be a takeover. Only the secret – JS may read
+        // COOKIE_REMEMBER as its «signed in» flag
+        if ($name === static::COOKIE_SECRET) {
+            $options['httpOnly'] = true;
+        }
+
         /** @var \diCookie $className */
         $className = static::COOKIE_PROVIDER;
-        $className::set(
-            $name,
-            $value,
-            $date,
-            $path ?: static::COOKIE_PATH,
-            $domain ?: $this->getDomainForCookie()
-        );
+        $className::set($name, $value, $options);
 
         return $this;
     }
